@@ -1,0 +1,8 @@
+{
+  "name": "기말고사 퀴즈 챌린지",
+  "description": "국어·수학·사회·과학 기말고사 범위를 과목별 10문항 퀴즈로 마무리하고 순위를 확인하는 학교 학습 퀴즈 게임",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

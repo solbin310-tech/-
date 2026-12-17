@@ -1,0 +1,199 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'solbin310@gmail.com';
+    }
+
+    function isValidSubjectScore(score) {
+      return score is int && (score == -1 || (score >= 0 && score <= 100 && score % 10 == 0));
+    }
+
+    function scoreContribution(score) {
+      return score >= 0 ? score : 0;
+    }
+
+    function completedFlag(score) {
+      return score >= 0 ? 1 : 0;
+    }
+
+    function isValidQuestionIdList(arr) {
+      return arr is list
+        && arr.size() <= 40
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 32));
+    }
+
+    // --- Validation Blueprint: Participant ---
+    function isValidParticipant(data) {
+      return data.keys().hasAll([
+        'role',
+        'studentId',
+        'name',
+        'isTestAccount',
+        'koreanScore',
+        'mathScore',
+        'socialScore',
+        'scienceScore',
+        'totalScore',
+        'completedCount',
+        'completedAll',
+        'correctQuestionIds',
+        'wrongQuestionIds',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'role',
+        'studentId',
+        'name',
+        'isTestAccount',
+        'koreanScore',
+        'mathScore',
+        'socialScore',
+        'scienceScore',
+        'totalScore',
+        'completedCount',
+        'completedAll',
+        'correctQuestionIds',
+        'wrongQuestionIds',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.role is string
+      && data.role in ['student', 'teacher']
+      && data.studentId is string
+      && data.studentId.size() <= 20
+      && data.studentId != '0000'
+      && data.name is string
+      && data.name.size() >= 1
+      && data.name.size() <= 30
+      && data.isTestAccount is bool
+      && data.isTestAccount == false
+      && (
+        (data.role == 'teacher' && data.studentId == '') ||
+        (data.role == 'student' && data.studentId.size() >= 1)
+      )
+      && isValidSubjectScore(data.koreanScore)
+      && isValidSubjectScore(data.mathScore)
+      && isValidSubjectScore(data.socialScore)
+      && isValidSubjectScore(data.scienceScore)
+      && data.totalScore is int
+      && data.totalScore >= 0
+      && data.totalScore <= 400
+      && data.totalScore == (
+        scoreContribution(data.koreanScore) +
+        scoreContribution(data.mathScore) +
+        scoreContribution(data.socialScore) +
+        scoreContribution(data.scienceScore)
+      )
+      && data.completedCount is int
+      && data.completedCount >= 0
+      && data.completedCount <= 4
+      && data.completedCount == (
+        completedFlag(data.koreanScore) +
+        completedFlag(data.mathScore) +
+        completedFlag(data.socialScore) +
+        completedFlag(data.scienceScore)
+      )
+      && data.completedAll is bool
+      && data.completedAll == (data.completedCount == 4)
+      && isValidQuestionIdList(data.correctQuestionIds)
+      && isValidQuestionIdList(data.wrongQuestionIds)
+      && (data.correctQuestionIds.size() + data.wrongQuestionIds.size()) == (data.completedCount * 10)
+      && (data.correctQuestionIds.size() * 10) == data.totalScore
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isInitialParticipant(data) {
+      return data.koreanScore == -1
+        && data.mathScore == -1
+        && data.socialScore == -1
+        && data.scienceScore == -1
+        && data.totalScore == 0
+        && data.completedCount == 0
+        && data.completedAll == false
+        && data.correctQuestionIds.size() == 0
+        && data.wrongQuestionIds.size() == 0
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function hasImmutableParticipantFields() {
+      return incoming().role == existing().role
+        && incoming().studentId == existing().studentId
+        && incoming().name == existing().name
+        && incoming().isTestAccount == existing().isTestAccount
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().completedCount < 4
+        && incoming().completedCount == existing().completedCount + 1;
+    }
+
+    // --- Collection: /participants/{participantId} ---
+    match /participants/{participantId} {
+      allow get: if isValidId(participantId);
+      allow list: if resource.data.totalScore >= 0;
+
+      allow create: if isValidId(participantId)
+        && isValidParticipant(incoming())
+        && isInitialParticipant(incoming());
+
+      allow update: if isValidId(participantId)
+        && isValidParticipant(incoming())
+        && (
+          isAdmin() || (
+            hasImmutableParticipantFields() && (
+              // Action: Complete Korean
+              (
+                existing().koreanScore == -1
+                && incoming().koreanScore >= 0
+                && incoming().diff(existing()).affectedKeys().hasOnly(['koreanScore', 'totalScore', 'completedCount', 'completedAll', 'correctQuestionIds', 'wrongQuestionIds', 'updatedAt'])
+              ) ||
+              // Action: Complete Math
+              (
+                existing().mathScore == -1
+                && incoming().mathScore >= 0
+                && incoming().diff(existing()).affectedKeys().hasOnly(['mathScore', 'totalScore', 'completedCount', 'completedAll', 'correctQuestionIds', 'wrongQuestionIds', 'updatedAt'])
+              ) ||
+              // Action: Complete Social
+              (
+                existing().socialScore == -1
+                && incoming().socialScore >= 0
+                && incoming().diff(existing()).affectedKeys().hasOnly(['socialScore', 'totalScore', 'completedCount', 'completedAll', 'correctQuestionIds', 'wrongQuestionIds', 'updatedAt'])
+              ) ||
+              // Action: Complete Science
+              (
+                existing().scienceScore == -1
+                && incoming().scienceScore >= 0
+                && incoming().diff(existing()).affectedKeys().hasOnly(['scienceScore', 'totalScore', 'completedCount', 'completedAll', 'correctQuestionIds', 'wrongQuestionIds', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(participantId) && isAdmin();
+    }
+  }
+}

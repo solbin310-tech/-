@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "Participant": {
+      "title": "Participant",
+      "description": "A real student or teacher participating in the final exam review quiz game (test studentId 0000 is never persisted).",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["student", "teacher"],
+          "description": "Whether the participant is a student or a teacher."
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Student ID number (empty string for teachers; '0000' runs locally and is never stored)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Participant display name."
+        },
+        "isTestAccount": {
+          "type": "boolean",
+          "description": "Always false for persisted participants."
+        },
+        "koreanScore": {
+          "type": "integer",
+          "description": "Korean subject score (-1 if not taken, 0 to 100 in steps of 10)."
+        },
+        "mathScore": {
+          "type": "integer",
+          "description": "Math subject score (-1 if not taken, 0 to 100 in steps of 10)."
+        },
+        "socialScore": {
+          "type": "integer",
+          "description": "Social studies subject score (-1 if not taken, 0 to 100 in steps of 10)."
+        },
+        "scienceScore": {
+          "type": "integer",
+          "description": "Science subject score (-1 if not taken, 0 to 100 in steps of 10)."
+        },
+        "totalScore": {
+          "type": "integer",
+          "description": "Sum of all completed subject scores (0 to 400)."
+        },
+        "completedCount": {
+          "type": "integer",
+          "description": "Number of completed subjects (0 to 4)."
+        },
+        "completedAll": {
+          "type": "boolean",
+          "description": "True once all 4 subjects have been completed."
+        },
+        "correctQuestionIds": {
+          "type": "array",
+          "description": "Bounded list (max 40) of question IDs answered correctly by this participant."
+        },
+        "wrongQuestionIds": {
+          "type": "array",
+          "description": "Bounded list (max 40) of question IDs answered incorrectly by this participant."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the participant first logged in."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest subject completion."
+        }
+      },
+      "required": [
+        "role",
+        "studentId",
+        "name",
+        "isTestAccount",
+        "koreanScore",
+        "mathScore",
+        "socialScore",
+        "scienceScore",
+        "totalScore",
+        "completedCount",
+        "completedAll",
+        "correctQuestionIds",
+        "wrongQuestionIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Stores each real student or teacher quiz participant, subject scores, and bounded question outcomes."
+    }
+  }
+}
